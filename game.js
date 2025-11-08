@@ -16,6 +16,7 @@ let player;
 let aliens = [];
 let playerBullets = [];
 let alienBullets = [];
+let explosions = [];
 
 // Input handling
 const keys = {};
@@ -57,8 +58,20 @@ class Player {
     }
 
     shoot() {
-        if (playerBullets.length === 0) {
-            playerBullets.push(new Bullet(this.x + this.width / 2, this.y, -5, '#00ff00'));
+        // Powerup: fire multiple bullets when score > 100
+        if (score > 100) {
+            // Fire 3 bullets in a spread pattern
+            if (playerBullets.length < 3) {
+                const centerX = this.x + this.width / 2;
+                playerBullets.push(new Bullet(centerX - 15, this.y, -6, '#00ff00'));
+                playerBullets.push(new Bullet(centerX, this.y, -7, '#00ff00'));
+                playerBullets.push(new Bullet(centerX + 15, this.y, -6, '#00ff00'));
+            }
+        } else {
+            // Normal single bullet
+            if (playerBullets.length === 0) {
+                playerBullets.push(new Bullet(this.x + this.width / 2, this.y, -5, '#00ff00'));
+            }
         }
     }
 }
@@ -130,12 +143,66 @@ class Bullet {
     }
 }
 
+// Explosion class
+class Explosion {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.particles = [];
+        this.life = 30; // frames to live
+        this.maxLife = 30;
+        
+        // Create particles
+        const particleCount = 12;
+        for (let i = 0; i < particleCount; i++) {
+            const angle = (Math.PI * 2 / particleCount) * i;
+            const speed = 2 + Math.random() * 3;
+            this.particles.push({
+                x: x,
+                y: y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                size: 3 + Math.random() * 4,
+                color: `hsl(${Math.random() * 60}, 100%, ${50 + Math.random() * 50}%)` // Yellow to red
+            });
+        }
+    }
+    
+    update() {
+        this.life--;
+        this.particles.forEach(particle => {
+            particle.x += particle.vx;
+            particle.y += particle.vy;
+            particle.vy += 0.1; // gravity
+            particle.size *= 0.95; // shrink over time
+        });
+    }
+    
+    draw() {
+        const alpha = this.life / this.maxLife;
+        this.particles.forEach(particle => {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = particle.color;
+            ctx.beginPath();
+            ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        });
+    }
+    
+    isDead() {
+        return this.life <= 0;
+    }
+}
+
 // Initialize game
 function initGame() {
     player = new Player();
     aliens = [];
     playerBullets = [];
     alienBullets = [];
+    explosions = [];
     score = 0;
     lives = 3;
     
@@ -171,7 +238,12 @@ function checkCollisions() {
                 bullet.x + bullet.width > alien.x &&
                 bullet.y < alien.y + alien.height &&
                 bullet.y + bullet.height > alien.y) {
-                // Collision detected
+                // Collision detected - create explosion
+                explosions.push(new Explosion(
+                    alien.x + alien.width / 2,
+                    alien.y + alien.height / 2
+                ));
+                
                 playerBullets.splice(i, 1);
                 aliens.splice(j, 1);
                 score += 10 * (alien.type + 1); // More points for higher rows
@@ -314,6 +386,13 @@ function gameLoop() {
         bullet.update();
         bullet.draw();
     });
+    
+    // Update and draw explosions
+    explosions.forEach(explosion => {
+        explosion.update();
+        explosion.draw();
+    });
+    explosions = explosions.filter(explosion => !explosion.isDead());
     
     alienShoot();
     cleanBullets();
